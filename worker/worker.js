@@ -11,6 +11,7 @@ export class Device extends DurableObject {
     await this.ctx.storage.put('d', { sub: d.sub, tz: d.tz, times: [...new Set(d.times)] });
     await this.ctx.storage.put('fail', 0);
     const at = nextAt(d.times, d.tz, Date.now());
+    await this.ctx.storage.put('at', at);
     await this.ctx.storage.setAlarm(at);
     return at;
   }
@@ -36,9 +37,12 @@ export class Device extends DurableObject {
     try { code = await this.push(d); } catch (e) { console.warn('push', e.message); }
     if (code === 404) return;
     // 실패하면 1분 뒤 다시, 세 번까지만. 다음 알림이 먼저면 그때 보냄
-    const next = nextAt(d.times, d.tz, Date.now()), fail = code === 200 ? 0 : (await this.ctx.storage.get('fail') || 0) + 1;
+    // 조금 일찍 깨어나도 같은 시각에 두 번 보내지 않게, 이번 시각보다 뒤의 것을 찾음
+    const next = nextAt(d.times, d.tz, Math.max(Date.now(), await this.ctx.storage.get('at') || 0)), fail = code === 200 ? 0 : (await this.ctx.storage.get('fail') || 0) + 1;
     await this.ctx.storage.put('fail', fail > 3 ? 0 : fail);
-    await this.ctx.storage.setAlarm(fail && fail <= 3 ? Math.min(next, Date.now() + 60e3) : next);
+    const at = fail && fail <= 3 ? Math.min(next, Date.now() + 60e3) : next;
+    await this.ctx.storage.put('at', at);
+    await this.ctx.storage.setAlarm(at);
   }
 }
 
