@@ -135,6 +135,12 @@ h1{font-size:var(--f4);font-weight:700}
 .f>label,.f>p.l{display:block;font-size:var(--f2);color:var(--sub);font-weight:500;margin:0 0 6px 4px}
 .f .hint{margin:8px 4px 0}
 .two{display:flex;gap:8px}
+.nt{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.nt input{flex:1;min-width:0;height:48px;font-variant-numeric:tabular-nums}
+.nt input::-webkit-date-and-time-value{text-align:left}
+:root:not(.light) input[type=time]{color-scheme:dark}
+.bell{display:flex;margin-right:-6px}
+#openNt.on{color:var(--fg)}#openNt.on path:first-child{fill:currentColor}
 
 .toast{position:fixed;left:24px;right:24px;margin:0 auto;bottom:calc(144px + var(--safe));max-width:420px;min-height:48px;background:var(--fg);color:var(--bg);border-radius:var(--r1);padding:4px 16px;display:flex;align-items:center;gap:12px;font-size:var(--f2);font-weight:600;opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity var(--t1),transform var(--t1),visibility 0s var(--t1);z-index:60}
 .toast.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
@@ -148,7 +154,7 @@ h1{font-size:var(--f4);font-weight:700}
 <section class="view on" id="vToday">
   <header>
     <div class="date"><button class="icon" id="prev" aria-label="이전 날"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button><h1 id="day" class="num"></h1><button class="icon" id="next" aria-label="다음 날"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button></div>
-    <button class="icon" id="openSet" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg></button>
+    <div class="bell"><button class="icon" id="openNt" aria-label="명언 알림"><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5h4"/></svg></button><button class="icon" id="openSet" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg></button></div>
   </header>
   <div class="card">
     <div class="label" id="tLabel">오늘의 명언</div>
@@ -214,6 +220,15 @@ h1{font-size:var(--f4);font-weight:700}
   <div class="f"><p class="l">백업</p><div class="two"><button class="ghost" id="bkOut">파일로 내보내기</button><button class="ghost" id="bkIn">파일에서 불러오기</button></div><input type="file" id="bkFile" accept="application/json,.json" hidden><p class="hint">저장한 명언과 메모는 이 브라우저에만 있어요. 불러오면 지금 기록에 합쳐져요.</p></div>
 </div>
 
+<div class="sheet" id="sNt" role="dialog" aria-labelledby="nTitle">
+  <div class="sh"><h2 id="nTitle">명언 알림</h2><button data-back>닫기</button></div>
+  <div class="f"><p class="l">받을 시간</p><div id="ntTimes"></div><button class="ghost" id="ntAdd">시간 추가</button></div>
+  <div class="f"><p class="l">받을 명언</p><div class="seg" id="ntPack"><button data-v="stoic">스토아</button><button data-v="motiv">동기부여</button><button data-v="all">전체</button><button data-v="saved">저장</button></div></div>
+  <p class="hint" id="ntMsg" role="status" style="margin:0 4px 16px"></p>
+  <button class="cta" id="ntMain"></button>
+  <button class="plain" id="ntOff">알림 끄기</button>
+</div>
+
 <div class="toast" id="toast" role="status"><span id="toastT"></span><button id="toastU" hidden>되돌리기</button></div>
 
 <script src="quotes.js"></script>
@@ -245,7 +260,7 @@ function merge(d){ // 저장본·백업 파일을 확인하면서 합치기
 }
 const get=id=>Q.get(id)||S.mine.find(m=>m.id===id);
 let warned=false;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch{if(!warned){warned=true;toast('이 브라우저에 저장할 수 없어요');}}}
+function save(){ntCfg();try{localStorage.setItem(KEY,JSON.stringify(S));}catch{if(!warned){warned=true;toast('이 브라우저에 저장할 수 없어요');}}}
 try{const d=JSON.parse(localStorage.getItem(KEY));merge(d);if(isObj(d?.set))for(const k in OPT)if(OPT[k].includes(d.set[k]))S.set[k]=d.set[k];}catch{}
 
 /* 날짜마다 하나씩, 한 바퀴 돌 때까지 겹치지 않게 */
@@ -415,6 +430,71 @@ $('#bkOut').onclick=()=>{download(new Blob([JSON.stringify(S,null,1)],{type:'app
 $('#bkIn').onclick=()=>$('#bkFile').click();
 $('#bkFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(!isObj(d)||!Array.isArray(d.saved)||!merge(d))throw 0;save();render();toast('불러왔어요');}catch{toast('명언 앱 백업 파일이 아니에요');}};
 
+/* 명언 알림: 시간은 서버가, 명언 고르기는 sw.js가 함. 기기마다 따로라서 백업에는 안 넣음 */
+const NT_API=location.hostname==='localhost'?'http://localhost:8787':'https://myeongeon-push.suupeopiwosu.workers.dev';
+const NT_KEY='myeongeon-nt',NT_PUB='BHVreambIlP-8vI6M2bUrjazdXQT6aWpmRcKJq-Bx6LYN58tOenuwYNgHrlNkSEeg2rTCxvldCvTC9Gbrf3NmQM';
+const NT={on:false,times:['08:00'],pack:'stoic',synced:''};
+try{const d=JSON.parse(localStorage.getItem(NT_KEY));if(isObj(d)){NT.on=d.on===true;NT.synced=String(d.synced||'');if(['stoic','motiv','all','saved'].includes(d.pack))NT.pack=d.pack;const t=(Array.isArray(d.times)?d.times:[]).filter(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x)).slice(0,10);if(t.length)NT.times=t;}}catch{}
+const ntOk='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const ntSave=()=>{try{localStorage.setItem(NT_KEY,JSON.stringify(NT));}catch{}};
+function ntCfg(){if(ntOk&&NT.on)caches.open('myeongeon-nt').then(c=>c.put('cfg',new Response(JSON.stringify({pack:NT.pack,saved:S.saved,mine:S.mine})))).catch(()=>{});}
+const ntCall=(path,body)=>fetch(NT_API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout?.(15000)});
+async function ntSub(make){
+  const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+  const s=await reg.pushManager.getSubscription();if(s||!make)return s;
+  const b=atob(NT_PUB.replace(/-/g,'+').replace(/_/g,'/')+'=');
+  return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(b,c=>c.charCodeAt(0))});
+}
+async function ntSync(){ // 바뀐 것이 있거나 하루가 지났을 때만 서버에 알림
+  const sub=await ntSub(true),times=[...new Set(NT.times)].sort(),tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const mark=[today(),tz,times,sub.endpoint].join();if(mark===NT.synced)return sub;
+  const r=await ntCall('/api/sync',{sub:sub.toJSON(),tz,times});if(!r.ok)throw Error(r.status);
+  NT.synced=mark;ntSave();return sub;
+}
+let ntT;
+function ntChanged(){ntSave();ntCfg();drawNt();if(!NT.on)return;clearTimeout(ntT);ntT=setTimeout(()=>ntSync().then(()=>drawNt(),()=>drawNt('바꾼 시간을 서버에 저장하지 못했어요. 인터넷을 확인해 주세요. 앱을 다시 열면 한 번 더 시도해요.')),700);}
+const clock=t=>{const [h,m]=t.split(':').map(Number);return(h<12?'오전 ':'오후 ')+(h%12||12)+'시'+(m?' '+m+'분':'');};
+function drawNt(msg){
+  const blocked=ntOk&&Notification.permission==='denied',ready=ntOk&&!blocked;
+  $('#openNt').classList.toggle('on',NT.on&&ready);$('#openNt').setAttribute('aria-label',NT.on&&ready?'명언 알림 켜짐':'명언 알림');
+  if(!$('#ntTimes').contains(document.activeElement)||$('#ntTimes').children.length!==NT.times.length)
+    $('#ntTimes').innerHTML=NT.times.map((t,i)=>`<div class="nt"><input type="time" value="${t}" data-i="${i}" aria-label="알림 시간 ${i+1}">${NT.times.length>1?`<button class="icon" data-x="${i}" aria-label="${clock(t)} 지우기"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>`:''}</div>`).join('');
+  $('#ntAdd').hidden=NT.times.length>=10;
+  $$('#ntPack button').forEach(b=>{const on=b.dataset.v===NT.pack;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+  $('#ntMain').textContent=NT.on&&ready?'지금 하나 받기':'알림 켜기';$('#ntMain').disabled=!ready;$('#ntOff').hidden=!NT.on;
+  $('#ntMsg').textContent=msg||(!ntOk?(IOS&&!navigator.standalone?'아이폰은 Safari의 공유 버튼에서 홈 화면에 추가한 뒤, 그 앱에서 켤 수 있어요.':'이 브라우저는 알림을 지원하지 않아요.')
+    :blocked?'알림이 막혀 있어요. 휴대폰이나 브라우저 설정에서 이 앱의 알림을 허용한 뒤 다시 열어 주세요.'
+    :NT.pack==='saved'&&!S.saved.length?'아직 저장한 명언이 없어서 전체에서 골라 보내요.'
+    :NT.on?`켜져 있어요. 하루 ${new Set(NT.times).size}번, 랜덤으로 골라 보내요.`:'정한 시간마다 랜덤 명언이 와요. 앱을 꺼 두어도 와요.');
+}
+$('#openNt').onclick=()=>{NT.times.sort();drawNt();open($('#sNt'));};
+$('#ntTimes').onchange=e=>{const i=e.target.dataset.i;if(i==null)return;if(!e.target.value){e.target.value=NT.times[i];return;}NT.times[i]=e.target.value.slice(0,5);ntChanged();};
+$('#ntTimes').onclick=e=>{const x=e.target.closest('button')?.dataset.x;if(x!=null){NT.times.splice(x,1);ntChanged();}};
+$('#ntAdd').onclick=()=>{const t=['08:00','12:30','18:00','22:00','10:00','15:00','20:00','07:00','13:30','21:00'].find(x=>!NT.times.includes(x));NT.times.push(t);ntChanged();$('#ntTimes').lastElementChild.scrollIntoView({block:'nearest'});};
+$('#ntPack').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){NT.pack=v;ntChanged();}};
+$('#ntMain').onclick=async()=>{
+  const b=$('#ntMain'),was=NT.on;b.disabled=true;let msg;
+  try{
+    if(!was){
+      if(await Notification.requestPermission()!=='granted')return;
+      drawNt('알림을 켜고 있어요.');b.disabled=true;NT.synced='';await ntSync();NT.on=true;ntSave();ntCfg();toast('알림을 켰어요');
+    }else{
+      const send=async()=>ntCall('/api/now',{endpoint:(await ntSync()).endpoint});
+      let r=await send();if(r.status===404){NT.synced='';const old=await ntSub();await old?.unsubscribe();r=await send();} // 등록이 풀렸으면 다시 등록
+      msg=r.ok?'보냈어요. 몇 초 안에 와요.':r.status===429?'조금 뒤에 다시 눌러 주세요.':'보내지 못했어요. 잠시 뒤 다시 눌러 주세요.';
+    }
+  }catch{msg=was?'보내지 못했어요. 인터넷을 확인해 주세요.':'알림을 켜지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.';}
+  finally{drawNt(msg);}
+};
+$('#ntOff').onclick=async()=>{
+  clearTimeout(ntT);NT.on=false;NT.synced='';ntSave();drawNt();toast('알림을 껐어요');
+  try{const s=await ntSub();if(s){await ntCall('/api/delete',{endpoint:s.endpoint}).catch(()=>{});await s.unsubscribe();}}catch{}
+};
+// 알림을 누르면 그 명언이 열림
+function fromNt(id){if(!get(id))return;const show=()=>read([id,...shuffle(PACKIDS.all.filter(x=>x!==id))],0,'알림으로 온 명언');if(!stack.length)return show();addEventListener('popstate',()=>setTimeout(show),{once:true});history.go(-stack.length);}
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.quote)fromNt(e.data.quote);});
+
 /* 탭 */
 let tab='vToday';
 const FAB={vToday:['다른 명언 보기',()=>{const now=quoteOf(cur);read(shuffle(PACKIDS[S.set.pack].filter(id=>id!==now)),0,'다른 명언');}],vSaved:['직접 추가',()=>editor()]};
@@ -428,9 +508,10 @@ function render(){
 function refresh(){render();if(stack.includes($('#pTopic')))drawTopic();if(stack.includes($('#pRead')))drawRead();}
 $$('.tabs button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 
-apply();render();
+apply();render();drawNt();
+if(location.hash.startsWith('#q=')){const id=decodeURIComponent(location.hash.slice(3));history.replaceState({n:0},'',location.pathname);fromNt(id);}
 document.fonts?.ready.then(()=>{if(tab==='vToday')grow($('#memo'));});
-if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').then(()=>{if(NT.on&&ntOk&&Notification.permission==='granted'){ntCfg();return ntSync();}}).catch(()=>{});
 </script>
 </body>
 </html>
